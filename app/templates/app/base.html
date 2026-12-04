@@ -1,0 +1,49 @@
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}ЛабМаг — учебный магазин{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'app/style.css' %}">
+</head>
+<body>
+<header class="site-header">
+    <div class="container header-inner">
+        <a class="logo" href="{% url 'app:catalog' %}">
+            <span class="logo-mark">Л</span> ЛабМаг
+        </a>
+        <nav class="nav">
+            <a href="{% url 'app:catalog' %}">Каталог</a>
+            <a href="{% url 'app:cart' %}">Корзина{% if cart_count %} <span class="badge">{{ cart_count }}</span>{% endif %}</a>
+            {% if user.is_staff %}
+                <a class="nav-accent" href="{% url 'app:statistics' %}">Статистика</a>
+            {% endif %}
+            {% if user.is_authenticated %}
+                <a href="{% url 'admin:index' %}">Админка</a>
+                <span class="user">{{ user.username }}</span>
+            {% else %}
+                <a href="{% url 'admin:login' %}">Вход</a>
+            {% endif %}
+        </nav>
+    </div>
+</header>
+
+<main class="container">
+    {% if messages %}
+        <div class="messages">
+            {% for message in messages %}
+                <div class="message message-{{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+    <div class="container">
+        Учебный проект · Django + PostgreSQL · лабораторная работа
+    </div>
+</footer>
+</body>
+</html>

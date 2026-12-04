@@ -1,0 +1,66 @@
+{% extends "app/base.html" %}
+
+{% block title %}Корзина — ЛабМаг{% endblock %}
+
+{% block content %}
+<h1>Корзина</h1>
+
+{% if items %}
+    <form method="post" action="{% url 'app:update_cart' %}">
+        {% csrf_token %}
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                <tr>
+                    <th>Товар</th>
+                    <th>Цена</th>
+                    <th>Количество</th>
+                    <th>Сумма</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for item in items %}
+                    <tr>
+                        <td>
+                            <a href="{{ item.product.get_absolute_url }}">{{ item.product.title }}</a>
+                            <div class="muted">{{ item.product.category.title|default:"Без категории" }}</div>
+                        </td>
+                        <td>{{ item.product.price|floatformat:2 }} ₽</td>
+                        <td>
+                            <input class="qty-input" type="number" name="qty_{{ item.product.pk }}"
+                                   value="{{ item.quantity }}" min="0" max="{{ item.product.stock }}">
+                        </td>
+                        <td>{{ item.line_total|floatformat:2 }} ₽</td>
+                        <td>
+                            <button class="btn btn-danger btn-small"
+                                    formaction="{% url 'app:remove_from_cart' item.product.pk %}"
+                                    formmethod="post" type="submit">Удалить</button>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+                <tfoot>
+                <tr>
+                    <td colspan="3">Итого</td>
+                    <td colspan="2"><strong>{{ total|floatformat:2 }} ₽</strong></td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+        <div class="actions-row">
+            <a class="btn btn-ghost" href="{% url 'app:catalog' %}">Продолжить покупки</a>
+            <div class="actions-right">
+                <button class="btn btn-ghost" type="submit">Обновить количества</button>
+                <a class="btn btn-primary" href="{% url 'app:checkout' %}">Оформить заказ</a>
+            </div>
+        </div>
+    </form>
+{% else %}
+    <div class="empty-state">
+        <h2>Корзина пуста</h2>
+        <p>Добавьте товары из каталога, чтобы оформить заказ.</p>
+        <a class="btn btn-primary" href="{% url 'app:catalog' %}">Перейти в каталог</a>
+    </div>
+{% endif %}
+{% endblock %}

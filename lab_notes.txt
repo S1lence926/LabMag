@@ -1,0 +1,208 @@
+ЛАБОРАТОРНАЯ РАБОТА
+Перенос магазина в PostgreSQL и аналитика продаж
+================================================
+
+Проект: учебный интернет-магазин «ЛабМаг»
+Стек: Python 3.14.2, Django 6.0.11, PostgreSQL 18.1, psycopg 3.3.9.
+Папка проекта: C:\shopbuild
+База: shop_db, владелец shop_user, сервер 127.0.0.1:5432.
+Пароль роли хранится только в .env (в репозиторий не попадает).
+
+
+1. ПОДГОТОВКА И ПЕРЕНОС ДАННЫХ
+--------------------------------
+Исходное состояние магазина было создано в SQLite (временный модуль
+config/settings_sqlite.py), потому что проект собирался с нуля.
+
+Подсчёт до переноса (SQLite):
+    Category 4, Product 7, Order 5, OrderItem 7.
+
+Экспорт:
+    python -X utf8 manage.py dumpdata --settings=config.settings_sqlite \
+        --natural-foreign --exclude contenttypes --exclude auth.permission \
+        --exclude sessions --output data.json
+
+Создание базы и роли выполнялось в PostgreSQL:
+    CREATE ROLE shop_user LOGIN PASSWORD '...';
+    CREATE DATABASE shop_db OWNER shop_user;
+
+В settings.py подключение переведено на PostgreSQL, параметры читаются из .env:
+    ENGINE=django.db.backends.postgresql, NAME=shop_db, USER=shop_user,
+    HOST=127.0.0.1, PORT=5432.
+
+Миграции и загрузка:
+    python manage.py migrate
+    python -X utf8 manage.py loaddata data.json
+
+Проверка подключения:
+    from django.db import connection
+    cursor.execute("SELECT current_database(), current_user")
+    -> ('shop_db', 'shop_user')
+
+Подсчёт после переноса (PostgreSQL):
+    Category 4, Product 7, Order 5, OrderItem 7  — совпадает с SQLite.
+
+Проверка одного запроса двумя способами:
+    SQL:  SELECT title, price FROM app_product
+          WHERE price > 10000 ORDER BY price DESC;
+    ORM:  Product.objects.filter(price__gt=10000).order_by("-price")
+          .values("title", "price")
+    Результат одинаковый: Ноутбук Pro 14 (89990), Ноутбук Air 13 (64990).
+
+
+2. ПОИСК ПО ТРЁМ ПОЛЯМ (Q) И СУММА ПОЗИЦИИ (F)
+-----------------------------------------------
+В app/views.py в каталоге добавлено условие:
+    Q(title__icontains=search) |
+    Q(description__icontains=search) |
+    Q(category__title__icontains=search)
+
+Проверки поиска:
+    «Аксессуары» (слово только в названии категории) -> 3 товара:
+        Клавиатура беспроводная, Мышь беспроводная, Чехол ЛР.
+    Пустая строка -> 7 товаров (фильтр не применяется).
+    «zzz» -> 0 товаров.
+    «кабели» + цена 600–1000 -> только «Кабель USB-C» (700 ₽),
+        то есть диапазон цены продолжает работать вместе с поиском.
+
+Сумма позиции через F:
+    OrderItem.objects.annotate(line_total=F("price") * F("quantity"))
+    Заказ А (id=1): Кабель ЛР 2 × 500 = 1000; Чехол ЛР 1 × 800 = 800.
+    Итого заказ А = 1800 ₽.
+
+Почему для старого заказа берётся цена из OrderItem: цена сохраняется
+на момент покупки. Если бы считали по Product.price, то после изменения
+цены товара история заказов исказилась бы.
+
+
+3. ПОКАЗАТЕЛИ МАГАЗИНА
+-----------------------
+Общие показатели (aggregate):
+    total = 7
+    average = 23425.71
+    cheapest = 500.00
+    highest = 89990.00
+    товаров дороже 50 000 ₽ = 2 (Ноутбук Pro 14 и Ноутбук Air 13)
+
+Сумма завершённых заказов:
+    sold = OrderItem.objects.filter(order__status="completed")
+    sales = sold.aggregate(total=Sum(F("price") * F("quantity"), default=0))
+    -> 69290.00 ₽ (2 завершённых заказа).
+
+Влияние статуса (заказ Б, 3 × Кабель ЛР = 1500 ₽):
+    было (cancelled):        69290.00
+    Б -> completed:          70790.00  (ровно +1500.00)
+    Б -> cancelled обратно:  69290.00  (совпадает с исходным)
+
+Ответ на вопрос: у заказа А 2 строки заказа, 3 купленные единицы
+(2 кабеля + 1 чехол) и 1 сам заказ.
+
+
+4. КАТЕГОРИИ, СТАТУСЫ, ТОП-5
+----------------------------
+Статистика категорий (annotate Count/Avg/Min/Max):
+    Аксессуары:       товаров 3, min 800.00,    avg 2600.00,   max 4500.00
+    Кабели:           товаров 2, min 500.00,    avg 600.00,    max 700.00
+    Ноутбуки:         товаров 2, min 64990.00,  avg 77490.00,  max 89990.00
+    Пустая категория: товаров 0, min/avg/max = None (на странице выводится «—»)
+    Категории, где больше 2 товаров: ['Аксессуары'].
+
+Группировка заказов по статусам:
+    completed 2, cancelled 1, paid 1, new 1; сумма = 5 = Order.objects.count().
+    SQL: SELECT "app_order"."status", COUNT("app_order"."id") AS "total"
+         FROM "app_order" GROUP BY 1 ORDER BY 2 DESC
+    В SQL присутствует GROUP BY.
+
+Топ-5 товаров по продажам (только completed):
+    1. Кабель ЛР — 2 шт.
+    2. Чехол ЛР — 1 шт.
+    3. Мышь беспроводная — 1 шт.
+    4. Ноутбук Air 13 — 1 шт.
+    Отменённый заказ Б в рейтинг не входит.
+    Для рейтинга используется Sum("quantity"): Count считал бы строки
+    заказов, а не количество купленных единиц.
+
+
+5. ИЗМЕРЕНИЕ SQL-ЗАПРОСОВ (4 замера)
+------------------------------------
+Товары + категории (7 товаров):
+    без select_related: 8 запросов (1 на товары + 7 на категории)
+    с select_related("category"): 1 запрос, в SQL есть JOIN
+Категории + товары (4 категории):
+    без prefetch_related: 5 запросов (1 + по одному на каждую категорию)
+    с prefetch_related("products"): 2 запроса
+Заказы:
+    prefetch_related по позициям используется на странице успешного заказа
+    и в админке заказов, чтобы не делать отдельный запрос на каждую позицию.
+
+Оптимизация применена в проекте:
+    app/views.py, catalog()        -> select_related("category")
+    app/views.py, product_detail() -> select_related("category")
+    app/views.py, order_success()  -> Prefetch("items", ... select_related("product"))
+    app/admin.py, OrderAdmin       -> prefetch_related("items")
+    app/views.py, statistics()     -> annotate вместо запросов в цикле
+
+
+6. СТРАНИЦА АНАЛИТИКИ И ДОСТУП
+-------------------------------
+Маршрут: /statistics/, имя app:statistics.
+Представление закрыто декоратором @staff_member_required.
+Проверки:
+    гость:               302 -> /admin/login/?next=/statistics/
+    обычный пользователь: 302 -> /admin/login/?next=/statistics/
+    сотрудник (admin):   200, все блоки отрисованы.
+Снимок страницы: docs/statistics.png.
+На странице: карточки общих показателей, цены, таблица категорий
+(с пустой категорией и прочерками), статусы заказов, топ-5 товаров.
+Все числа вычисляются запросами при каждом открытии страницы.
+
+Учётная запись сотрудника: admin / admin12345 (учебная).
+
+
+7. ТРАНЗАКЦИЯ И ОТКАТ
+----------------------
+Эксперимент в Django Shell с товаром «Кабель ЛР»:
+    до блока:            500.00
+    внутри atomic:       600.00  (update price = F("price") + 100)
+    после ValueError:    500.00  — откат выполнен.
+Оформление заказа в app/views.py уже объединяет в transaction.atomic():
+    создание Order, создание всех OrderItem и уменьшение остатков Product.
+    При ошибке на любой позиции не останется заказа без позиций или
+    списанного товара без заказа.
+refresh_from_db() после отката нужен потому, что объект в памяти хранит
+старое значение; метод перечитывает актуальную строку из базы.
+
+
+8. ОТВЕТЫ НА УСТНЫЕ ВОПРОСЫ
+----------------------------
+Почему migrate не перенёс товары?
+    migrate создаёт только структуру таблиц (схему) по миграциям.
+    Данные переносятся отдельно: dumpdata/loaddata (или SQL-копированием).
+
+Чем отличается aggregate от annotate?
+    aggregate сворачивает весь QuerySet в один словарь значений.
+    annotate добавляет вычисленное поле к каждой строке (или группе
+    при values+annotate) и позволяет дальше фильтровать и сортировать.
+
+Почему в рейтинге используется Sum?
+    Нужно количество проданных единиц; Sum("quantity") складывает
+    quantity, а Count считает число строк заказа.
+
+Когда подходит select_related?
+    Для связей «вперёд» (ForeignKey/OneToOne), когда нужен один JOIN.
+    Для обратных связей и ManyToMany используется prefetch_related.
+
+Зачем refresh_from_db() после отката?
+    ORM-объект кэширует значения; после изменения в базе или отката
+    нужно перечитать строку, иначе в памяти останется старое значение.
+
+
+9. КОМАНДЫ ДЛЯ ПРОВЕРКИ
+------------------------
+    .\.venv\Scripts\Activate.ps1
+    python manage.py check
+    python manage.py showmigrations
+    python manage.py runserver
+    python manage.py shell -c "exec(open('scripts/lab_checks.py', encoding='utf-8').read())"
+
+Полный протокол проверок: lab_results.txt.

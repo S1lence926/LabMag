@@ -1,0 +1,51 @@
+{% extends "app/base.html" %}
+
+{% block title %}Оформление заказа — ЛабМаг{% endblock %}
+
+{% block content %}
+<h1>Оформление заказа</h1>
+
+<div class="checkout-layout">
+    <form class="panel form" method="post" action="{% url 'app:checkout' %}">
+        {% csrf_token %}
+        <div class="field">
+            <label for="customer_name">Имя и фамилия *</label>
+            <input type="text" id="customer_name" name="customer_name" required>
+        </div>
+        <div class="field">
+            <label for="phone">Телефон *</label>
+            <input type="tel" id="phone" name="phone" required placeholder="+7 900 000-00-00">
+        </div>
+        <div class="field">
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email">
+        </div>
+        <div class="field">
+            <label for="address">Адрес доставки</label>
+            <textarea id="address" name="address" rows="3"></textarea>
+        </div>
+        <div class="field">
+            <label for="comment">Комментарий</label>
+            <textarea id="comment" name="comment" rows="2"></textarea>
+        </div>
+        <button class="btn btn-primary btn-wide" type="submit">Подтвердить заказ</button>
+    </form>
+
+    <aside class="panel summary">
+        <h2>Ваш заказ</h2>
+        <ul class="summary-list">
+            {% for item in items %}
+                <li>
+                    <span>{{ item.product.title }} × {{ item.quantity }}</span>
+                    <span>{{ item.line_total|floatformat:2 }} ₽</span>
+                </li>
+            {% endfor %}
+        </ul>
+        <div class="summary-total">
+            <span>Итого</span>
+            <strong>{{ total|floatformat:2 }} ₽</strong>
+        </div>
+        <a class="btn btn-ghost btn-wide" href="{% url 'app:cart' %}">Вернуться в корзину</a>
+    </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "app/base.html" %}
+
+{% block title %}Каталог — ЛабМаг{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div>
+        <p class="eyebrow">Учебный интернет-магазин</p>
+        <h1>Техника и аксессуары для лаборатории</h1>
+        <p class="lead">Поиск работает по названию товара, описанию и названию категории.</p>
+    </div>
+</section>
+
+<form class="filters" method="get" action="{% url 'app:catalog' %}">
+    <div class="field field-grow">
+        <label for="search">Поиск</label>
+        <input type="search" id="search" name="search" value="{{ search }}" placeholder="Например: кабель, ноутбук, аксессуары">
+    </div>
+    <div class="field">
+        <label for="min_price">Цена от</label>
+        <input type="number" id="min_price" name="min_price" min="0" step="0.01" value="{{ min_price }}" placeholder="0">
+    </div>
+    <div class="field">
+        <label for="max_price">Цена до</label>
+        <input type="number" id="max_price" name="max_price" min="0" step="0.01" value="{{ max_price }}" placeholder="100000">
+    </div>
+    <div class="filter-actions">
+        <button class="btn btn-primary" type="submit">Найти</button>
+        <a class="btn btn-ghost" href="{% url 'app:catalog' %}">Сбросить</a>
+    </div>
+</form>
+
+<div class="result-line">
+    Найдено товаров: <strong>{{ products|length }}</strong>
+    {% if search %}по запросу «{{ search }}»{% endif %}
+</div>
+
+<div class="product-grid">
+    {% for product in products %}
+        <article class="card product-card">
+            <div class="card-top">
+                <span class="chip">{{ product.category.title|default:"Без категории" }}</span>
+                {% if product.stock %}
+                    <span class="stock">В наличии: {{ product.stock }}</span>
+                {% else %}
+                    <span class="stock stock-empty">Нет в наличии</span>
+                {% endif %}
+            </div>
+            <h2><a href="{{ product.get_absolute_url }}">{{ product.title }}</a></h2>
+            <p class="description">{{ product.description|truncatechars:90 }}</p>
+            <div class="card-bottom">
+                <span class="price">{{ product.price|floatformat:2 }} ₽</span>
+                {% if product.stock %}
+                    <form method="post" action="{% url 'app:add_to_cart' product.pk %}">
+                        {% csrf_token %}
+                        <button class="btn btn-buy" type="submit">В корзину</button>
+                    </form>
+                {% else %}
+                    <button class="btn btn-disabled" disabled>Нет в наличии</button>
+                {% endif %}
+            </div>
+        </article>
+    {% empty %}
+        <div class="empty-state">
+            <h2>Ничего не найдено</h2>
+            <p>Попробуйте изменить запрос или сбросить фильтры.</p>
+            <a class="btn btn-primary" href="{% url 'app:catalog' %}">Показать все товары</a>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

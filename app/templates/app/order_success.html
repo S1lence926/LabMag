@@ -1,0 +1,45 @@
+{% extends "app/base.html" %}
+
+{% block title %}Заказ №{{ order.pk }} — ЛабМаг{% endblock %}
+
+{% block content %}
+<div class="panel success-panel">
+    <div class="success-icon">✓</div>
+    <h1>Заказ №{{ order.pk }} оформлен</h1>
+    <p class="muted">
+        Статус: <strong>{{ order.get_status_display }}</strong>.
+        Сотрудник изменит его в админке после обработки.
+    </p>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+            <tr><th>Товар</th><th>Цена</th><th>Кол-во</th><th>Сумма</th></tr>
+            </thead>
+            <tbody>
+            {% for item in order.items.all %}
+                <tr>
+                    <td>{{ item.product.title }}</td>
+                    <td>{{ item.price|floatformat:2 }} ₽</td>
+                    <td>{{ item.quantity }}</td>
+                    <td>{{ item.line_total|floatformat:2 }} ₽</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+            <tr>
+                <td colspan="3">Итого</td>
+                <td><strong>{{ order.total_sum|floatformat:2 }} ₽</strong></td>
+            </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <p class="muted">
+        Покупатель: {{ order.customer_name }}, {{ order.phone }}.
+        {% if order.address %}Адрес: {{ order.address }}.{% endif %}
+    </p>
+
+    <a class="btn btn-primary" href="{% url 'app:catalog' %}">Вернуться в каталог</a>
+</div>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "app/base.html" %}
+
+{% block title %}{{ product.title }} — ЛабМаг{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs">
+    <a href="{% url 'app:catalog' %}">Каталог</a>
+    <span>/</span>
+    <span>{{ product.category.title|default:"Без категории" }}</span>
+</nav>
+
+<article class="detail">
+    <div class="detail-visual">
+        <span>{{ product.title|first }}</span>
+    </div>
+    <div class="detail-info">
+        <span class="chip">{{ product.category.title|default:"Без категории" }}</span>
+        <h1>{{ product.title }}</h1>
+        <p class="description">{{ product.description|default:"Описание пока не заполнено." }}</p>
+        <p class="detail-price">{{ product.price|floatformat:2 }} ₽</p>
+        <p class="stock">
+            {% if product.stock %}В наличии: {{ product.stock }} шт.{% else %}Нет в наличии{% endif %}
+        </p>
+
+        {% if product.stock %}
+            <form class="buy-form" method="post" action="{% url 'app:add_to_cart' product.pk %}">
+                {% csrf_token %}
+                <label for="quantity">Количество</label>
+                <input type="number" id="quantity" name="quantity" value="1" min="1" max="{{ product.stock }}">
+                <button class="btn btn-primary" type="submit">Добавить в корзину</button>
+            </form>
+        {% endif %}
+    </div>
+</article>
+{% endblock %}
